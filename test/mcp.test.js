@@ -12,6 +12,10 @@ const metadata = { name: 'week6-test', version: '1.0.0' };
 async function exercise(client) {
   const list = await client.listTools();
   assert.ok(list.tools.some(tool => tool.name === 'assessPageBudget' && tool.outputSchema));
+  assert.ok(list.tools.some(tool => tool.name === 'inspectCourseSource' && tool.outputSchema));
+  const source = await client.callTool({ name: 'inspectCourseSource', arguments: {} });
+  assert.equal(source.isError, undefined);
+  assert.match(source.structuredContent.html, /course-query/);
   const name = 'assessPageBudget';
   const failed = await client.callTool({ name, arguments: { lcpMs: 20, requests: 0, consoleErrors: 0 } });
   assert.equal(failed.isError, true);
