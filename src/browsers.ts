@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { createRequire } from 'node:module';
@@ -30,26 +31,39 @@ export async function openBrowsers(url: string) {
     if (result.isError) throw new Error(content.slice(0, 2000));
     return content.slice(0, 12_000);
   }
-  let pageId: number | undefined;
+  async function collectReport() {
+    const pages = await call(devtools, 'list_pages');
+    const id = /^([0-9]+): about:blank/m.exec(pages)?.[1];
+    if (!id) throw new Error('No blank DevTools page found.');
+    const pageId = Number(id);
+    await call(devtools, 'navigate_page', { pageId, url });
+    await call(devtools, 'performance_start_trace', { pageId, reload: true, autoStop: false });
+    let performance;
+    try {
+      await call(devtools, 'take_snapshot', { pageId });
+      // Let the page record its initial paint before the first input.
+      await delay(600);
+      await call(devtools, 'press_key', { pageId, key: 'Tab' });
+      await call(devtools, 'press_key', { pageId, key: 'A' });
+    } finally {
+      performance = await call(devtools, 'performance_stop_trace', { pageId });
+    }
+
+    const network = await call(devtools, 'list_network_requests', { pageId });
+    const console = await call(devtools, 'list_console_messages', { pageId });
+    const request = /reqid=(\d+) GET /m.exec(network)?.[1];
+    const response = request ? await call(devtools, 'get_network_request', { pageId, reqid: Number(request) }) : '';
+    return { performance, network, response, console };
+  }
+
+  let report: ReturnType<typeof collectReport> | undefined;
   return {
     async snapshot() {
       await call(playwright, 'browser_navigate', { url });
       return call(playwright, 'browser_snapshot');
     },
-    async report() {
-      if (pageId === undefined) {
-        const pages = await call(devtools, 'list_pages');
-        const id = /^([0-9]+): about:blank/m.exec(pages)?.[1];
-        if (!id) throw new Error('No blank DevTools page found.');
-        pageId = Number(id);
-      }
-      await call(devtools, 'navigate_page', { pageId, url });
-      const performance = await call(devtools, 'performance_start_trace', { pageId, reload: true, autoStop: true });
-      const network = await call(devtools, 'list_network_requests', { pageId });
-      const console = await call(devtools, 'list_console_messages', { pageId });
-      const request = /reqid=(\d+) GET /m.exec(network)?.[1];
-      const response = request ? await call(devtools, 'get_network_request', { pageId, reqid: Number(request) }) : '';
-      return { performance, network, response, console };
+    report() {
+      return report ??= collectReport();
     },
     async close() {
       await Promise.all([playwright.close(), devtools.close()]);

@@ -8,4 +8,4 @@ Use Node 24 and installed Google Chrome. Run `npm ci` then `npm test`. After bui
 
 Run `npm run audit` to collect diagnostics and read the fixture HTML over Streamable HTTP without a model key. Run `npm run agent` with GOOGLE_GENERATIVE_AI_API_KEY set for the Gemini tool loop, or `npm run gemini:mcp` to use the Google GenAI SDK with the read-only source tool over Streamable HTTP. Set GEMINI_MODEL to override the default model. The loop is bounded to 20 steps. The only file edit adds a fixed search label after explicit terminal approval, and it applies to a temporary copy. The model has no browsing or filesystem tool that accepts arbitrary targets.
 
-The local audit loads a single same-origin document. The trace reports observed page-load metrics and may omit INP because the fixture does not trigger a timed interaction. Live Gemini calls require credentials.
+The local audit loads a single same-origin document. The trace records page load and a brief keyboard interaction to measure LCP, INP and CLS. Live Gemini calls require credentials.
